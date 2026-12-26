@@ -1,0 +1,38 @@
+name: Build site with today's forecast
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 9,21 * * *'   # UTC, after each ECMWF run is out
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: site
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q numpy eccodes
+      - run: python update.py || (sleep 120 && python update.py)
+      - run: mkdir _site && mv index.html storms.json _site/
+      - uses: actions/upload-pages-artifact@v3
+      - id: deploy
+        uses: actions/deploy-pages@v4
+      # A tiny commit each day: GitHub pauses schedules in repositories with no activity for 60 days
+      - if: github.event_name == 'schedule'
+        run: |
+          date -u +%F > last-update.txt
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git add last-update.txt
+          git diff --cached --quiet || (git commit -qm "Forecast update" && git pull -q --rebase --autostash && git push -q)
