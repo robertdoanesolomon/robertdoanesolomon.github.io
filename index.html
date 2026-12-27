@@ -48,6 +48,8 @@ main{display:grid;grid-template-columns:minmax(5vw,1fr) minmax(0,400px) minmax(0
 .n{position:absolute;white-space:nowrap;padding:7px 5px;font-size:16px;line-height:18px;font-weight:600;text-shadow:0 0 2px var(--bg),0 0 2px var(--bg),0 0 3px var(--bg),0 0 4px var(--bg),0 0 4px var(--bg)}
 .cap{grid-area:4/3;place-self:start end;position:relative;padding-top:calc(var(--u) + 4px);display:flex;align-items:baseline;gap:var(--u)}
 #date{position:absolute;right:12px;top:6px;pointer-events:none;white-space:nowrap;font-size:14px;line-height:18px;color:var(--ink);text-shadow:0 0 2px var(--bg),0 0 2px var(--bg),0 0 3px var(--bg),0 0 4px var(--bg),0 0 4px var(--bg)}
+#date span{display:block;text-align:right;font-variant-numeric:tabular-nums}
+#date i{display:inline-block;font-style:normal;min-width:2.7em}
 #play{flex:none;font:inherit;color:var(--ink);background:none;border:0;padding:12px 0;margin:-12px 0;cursor:pointer;text-decoration:underline 1px var(--rule);text-underline-offset:.2em}
 #play:hover{color:var(--red);text-decoration-color:currentColor}
 </style>
@@ -127,6 +129,8 @@ const S=20,K=1.2,$=i=>document.getElementById(i),map=$('map'),svg=$('svg'),iso=$
 const V={all:[-180,-46,180,48],chile:[-98,-48,-52,-22],us:[-138,20,-92,48],med:[-22,24,50,52],sa:[-4,-46,42,-20],aus:[100,-48,156,-18]};
 // label anchor, then x and y alignment (0 = right/below, .5 = centred, 1 = left/above)
 const A={us:[-114,31.4,.5,0],chile:[-75,-36,1,.5],med:[14,29.6,.5,0],sa:[19.5,-35,.5,0],aus:[128,-37,.5,0]};
+// Clocks beside the date: UTC on the world map; close up, a city for each time zone in the region, west to east
+const Z={all:[['UTC','UTC']],chile:[['Santiago','America/Santiago']],us:[['Los Angeles','America/Los_Angeles'],['Denver','America/Denver']],med:[['Lisbon','Europe/Lisbon'],['Rome','Europe/Rome'],['Athens','Europe/Athens']],sa:[['Cape Town','Africa/Johannesburg']],aus:[['Perth','Australia/Perth'],['Adelaide','Australia/Adelaide']]};
 const RATE=1,FADE=.6,SPAN=28;   // 6-hour steps per second; seconds to fade at the loop; steps to play (a week)
 let W,H,x0,y0,w,h,drops=[],F=null,now=0,from=0,to=0,last=0,raf=0,seen=true,fall=0,region='all',zoom=null;
 let on=!matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -288,6 +292,20 @@ const marks=ink=>{
   g.globalAlpha=1;
 };
 
+// The date is the first city's; a city already on another day says which. Three-hour steps while playing, so it can be read.
+const clock=()=>{
+  const q=(on?3:1)*36e5,T=new Date(Math.round((t0+now*hrs*36e5)/q)*q),e=$('date'),key=region+T.toISOString();
+  if(e.key===key)return;
+  e.key=key;e.dateTime=T.toISOString();
+  const f=(timeZone,o)=>T.toLocaleString('en-GB',{timeZone,...o}).replace(',',''),z=Z[region],day=tz=>f(tz,{weekday:'short'});
+  const line=(...c)=>{const l=document.createElement('span');l.append(...c);return l};
+  e.replaceChildren(line(f(z[0][1],{weekday:'long',day:'numeric',month:'long',year:'numeric'})),...z.map(([city,tz])=>{
+    const h=document.createElement('i');h.textContent=f(tz,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+    if(tz==='UTC')return line(h.textContent+' UTC');
+    return line(city+(day(tz)===day(z[0][1])?' ':' '+day(tz)+' '),h);
+  }));
+};
+
 const paint=()=>{
   const{nx,ny,P,R,N,p,r,s}=F,ink=getComputedStyle(map).color;
   mix(P,now,p);mix(R,now,r);mix(N,now,s);
@@ -321,8 +339,7 @@ const paint=()=>{
   const q=rain.getContext('2d'),css=getComputedStyle(rain);q.clearRect(0,0,W,H);
   if(!zoom)weather(q,css);
   marks(ink);
-  const day=new Date(t0+now*hrs*36e5),key=day.toISOString().slice(0,10);
-  if($('date').dateTime!==key){$('date').dateTime=key;$('date').textContent=day.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).replace(',','')}
+  clock();
   const o=Math.min(1,(now-from)/RATE/FADE,(to-now)/RATE/FADE);
   iso.style.opacity=on?Math.max(0,o):1;hl.style.opacity=iso.style.opacity;rain.style.opacity=zoom?0:iso.style.opacity;
 };
